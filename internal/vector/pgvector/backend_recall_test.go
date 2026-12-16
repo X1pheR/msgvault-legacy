@@ -412,6 +412,11 @@ func TestBackend_Search_HNSWIndexPath_EfSearchContrast(t *testing.T) {
 	require.NoError(
 		err, "penalize explicit sort")
 
+	// pgvector 1.0 defaults to iterative scans, which can fill LIMIT after
+	// the initial search. Disable them here to isolate ef_search.
+	_, err = conn.ExecContext(ctx, "SET hnsw.iterative_scan = off")
+	require.NoError(err, "disable iterative HNSW scans")
+
 	// (1) Prove the inner ANN subquery uses the HNSW index, not a Seq Scan.
 	_, err = conn.ExecContext(ctx, "SET hnsw.ef_search = 40")
 	require.NoError(
@@ -429,6 +434,18 @@ func TestBackend_Search_HNSWIndexPath_EfSearchContrast(t *testing.T) {
 	// for — recall is lost. (The exact cap depends on the randomized graph;
 	// it is consistently well under innerLimit, around ~150 for this shape.)
 	gotDefault := innerANNDistinctCount(t, conn, gen, query, innerLimit)
+	if gotDefault >= innerLimit {
+		var version, efSearch, iterativeScan string
+		err := conn.QueryRowContext(ctx, `SELECT extversion, current_setting('hnsw.ef_search'),
+			COALESCE(current_setting('hnsw.iterative_scan', true), 'unavailable')
+			FROM pg_extension WHERE extname = 'vector'`).Scan(&version, &efSearch, &iterativeScan)
+		if err != nil {
+			t.Logf("read HNSW session settings: %v", err)
+		} else {
+			t.Logf("pgvector=%s ef_search=%s iterative_scan=%s", version, efSearch, iterativeScan)
+		}
+		t.Logf("HNSW default search plan:\n%s", explain)
+	}
 	assert.Lessf(gotDefault, innerLimit,
 		"at default ef_search=40 the HNSW index path must short-return below the inner LIMIT (got %d, limit %d)",
 		gotDefault, innerLimit)

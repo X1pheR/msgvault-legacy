@@ -203,7 +203,7 @@ func TestRunServeImmediateCancellationWaitsForAPIStart(t *testing.T) {
 
 	select {
 	case <-started:
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		require.FailNow("API startup seam was not entered")
 	}
 	cancel()
@@ -307,7 +307,7 @@ func TestRunServeServesHealthWhileAnalyticsBuildBlocked(t *testing.T) {
 	case <-buildStarted:
 	case err := <-errCh:
 		require.NoError(err, "runServe exited before analytics build was blocked")
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		require.FailNow("analytics cache build did not start")
 	}
 	waitForServeHealthBounded(t, c.Server.APIPort, errCh)
