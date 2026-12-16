@@ -412,6 +412,11 @@ func TestBackend_Search_HNSWIndexPath_EfSearchContrast(t *testing.T) {
 	require.NoError(
 		err, "penalize explicit sort")
 
+	// pgvector 1.0 defaults to iterative scans, which can fill LIMIT after
+	// the initial search. Disable them here to isolate ef_search.
+	_, err = conn.ExecContext(ctx, "SET hnsw.iterative_scan = off")
+	require.NoError(err, "disable iterative HNSW scans")
+
 	// (1) Prove the inner ANN subquery uses the HNSW index, not a Seq Scan.
 	_, err = conn.ExecContext(ctx, "SET hnsw.ef_search = 40")
 	require.NoError(
